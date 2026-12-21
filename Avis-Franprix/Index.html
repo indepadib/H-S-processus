@@ -335,7 +335,9 @@
 
     #voiceStudio[hidden], #writeNotice:empty { display:none }
     #voiceStudio { margin: 0 0 16px }
-    #voiceStatus { overflow-wrap:anywhere; white-space:pre-wrap }
+    #voiceStatus,#voiceDraft { overflow-wrap:anywhere; white-space:pre-wrap }
+    #voiceTimer[hidden],#voiceDraft:empty { display:none }
+    #voiceDraft { margin:8px 0 0;background:#fff9f4;border-radius:12px;padding:8px }
     #voiceStatus:not(:empty){background:#fff9f4;border-radius:12px;padding:8px}
     .voice-topics { margin: 0 0 12px }
     .voice-topics .chips { margin-top:8px }
@@ -412,9 +414,11 @@
               </span>
               <span id="voiceButtonText">Appuyez pour parler</span>
             </button>
-            <p id="voiceHelp">Le texte s’affiche pendant que vous parlez. Vous pouvez le corriger avant l’envoi. L’audio reste sur cet appareil.</p>
+            <p id="voiceHelp">En activant le micro, vous transmettez votre voix à Cloudflare pour la transcrire. Seul le texte est envoyé avec votre avis. Évitez les noms et coordonnées ; vous pouvez aussi écrire.</p>
             <button type="button" class="voice-write" id="writeFallback">Je préfère écrire</button>
             <p id="voiceStatus" role="status"></p>
+            <output id="voiceTimer" aria-label="Durée de l’enregistrement" hidden></output>
+            <p id="voiceDraft" dir="auto"></p>
         </div>
         <section class="voice-topics" aria-labelledby="topicsTitle" aria-describedby="topicsHelp">
           <h3 id="topicsTitle">De quoi souhaitez-vous nous parler ?</h3>
@@ -515,96 +519,123 @@
     document.getElementById('visitDate').valueAsDate = new Date();
 
     const voice = (() => {
-      const Engine = window.SpeechRecognition || window.webkitSpeechRecognition;
-      const panel = document.getElementById('voiceStudio');
-      const start = document.getElementById('voiceStart');
-      const label = document.getElementById('voiceButtonText');
-      const status = document.getElementById('voiceStatus');
-      const field = document.getElementById('comment');
-      let recognition, timer, base = '';
-      const options = {langs:['fr-FR'], processLocally:true};
-      const pilot = new URLSearchParams(location.search).get('pilote') === 'voix';
-      if (pilot && window.isSecureContext && Engine?.available && 'processLocally' in Engine.prototype) {
-        panel.hidden = false;
+      const $ = id => document.getElementById(id);
+      const panel = $('voiceStudio'), start = $('voiceStart'), label = $('voiceButtonText');
+      const status = $('voiceStatus'), live = $('voiceDraft'), clock = $('voiceTimer'), field = $('comment');
+      const audioBase = 'https://franprix-pilote-vocal.pages.dev';
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      let job;
+      const available = window.isSecureContext && Audio && window.AudioWorkletNode && navigator.mediaDevices?.getUserMedia;
+      panel.hidden = !available;
+      function render(state, text) {
+        panel.dataset.state = state;
+        label.textContent = {idle:'Appuyez pour parler',asking:'Annuler',recording:'Arrêter le micro',finishing:'Finalisation…'}[state];
+        start.disabled = state === 'finishing';
+        clock.hidden = state !== 'recording';
+        status.textContent = text;
       }
-      const cancel = () => {
-        const live = recognition;
-        if (!live) return;
-        recognition = null;
-        clearTimeout(timer);
-        panel.dataset.state = 'idle';
-        label.textContent = 'Appuyez pour parler';
-        status.textContent = '';
-        field.readOnly = false;
-        try { live.abort(); } catch {}
-      };
-      const stop = () => {
-        if (!recognition || panel.dataset.state === 'finishing') return;
-        panel.dataset.state = 'finishing';
-        label.textContent = 'Finalisation…';
-        clearTimeout(timer);
-        timer = setTimeout(cancel, 4500);
-        try { recognition.stop(); } catch { cancel(); }
-      };
-      start.addEventListener('click', async () => {
-        if (panel.hidden) return;
-        if (recognition) { stop(); return; }
-        start.disabled = true;
-        let ready;
-        try { ready = await Engine.available(options) === 'available'; } catch {}
-        finally { start.disabled = false; }
-        if (current !== 1 || document.hidden) return;
-        if (!ready) {
-          panel.hidden = true;
-          field.focus();
-          document.getElementById('writeNotice').textContent = 'La dictée locale en français n’est pas disponible sur cet appareil. Vous pouvez écrire votre avis.';
+      function release(x) {
+        clearInterval(x.timer);
+        if (x.work) { x.work.port.onmessage = null; x.work.disconnect(); }
+        x.stream?.getTracks().forEach(t => t.stop());
+        if (x.ctx && x.ctx.state !== 'closed') x.ctx.close().catch(()=>{});
+      }
+      function cancel() {
+        if (!job) return;
+        const x = job; job = null;
+        release(x); x.abort?.abort(); x.chunks.length = 0;
+        live.textContent = ''; render('idle', '');
+      }
+      function wav(chunks,n,rate) {
+        const a=new Float32Array(n);let p=0;for(const c of chunks){a.set(c,p);p+=c.length;}
+        const k=rate/16000,m=Math.min(480000,Math.floor(n/k)),buf=new ArrayBuffer(44+2*m),d=new DataView(buf);
+        const u=(i,v)=>d.setUint32(i,v,true),w=(i,v)=>d.setUint16(i,v,true),tag=(i,z)=>{for(let j=0;j<z.length;j++)d.setUint8(i+j,z.charCodeAt(j));};
+        tag(0,'RIFF');u(4,36+2*m);tag(8,'WAVE');tag(12,'fmt ');u(16,16);w(20,1);w(22,1);u(24,16000);u(28,32000);w(32,2);w(34,16);tag(36,'data');u(40,2*m);
+        for(let i=0;i<m;i++){let v=0,first=Math.floor(i*k),last=Math.max(first+1,Math.floor((i+1)*k));for(let h=first;h<last;h++)v+=a[h];v=Math.max(-1,Math.min(1,v/(last-first)));d.setInt16(44+2*i,Math.round(v*(v<0?32768:32767)),true);}
+        return buf;
+      }
+      async function transcribe(x, final) {
+        if (final) x.abort?.abort();
+        const request = new AbortController(); x.abort = request;
+        const timeout = setTimeout(()=>request.abort(),11000);
+        let result = '', reason = '';
+        try {
+          if (x.limited) throw new Error('limit');
+          if (x.n < x.rate*.25) throw new Error('short');
+          const r = await fetch(audioBase+'/public-transcrire', {
+            method:'POST', headers:{'Content-Type':'audio/wav'}, credentials:'omit', cache:'no-store',
+            body:wav(x.chunks,x.n,x.rate), signal:request.signal
+          });
+          if (r.status === 429) { x.limited = true; throw new Error('limit'); }
+          if (r.status === 422) throw new Error('empty');
+          if (!r.ok) throw new Error('http');
+          const data = await r.json();
+          result = typeof data.text === 'string' ? data.text.trim().slice(0,3000) : '';
+          if (!result) throw new Error('empty');
+        } catch(e) {
+          reason = ({limit:'La dictée est temporairement saturée.',short:'Vocal trop court.',empty:'Aucune parole reconnue.'})[e.message] || 'La transcription est momentanément indisponible.';
+        } finally { clearTimeout(timeout); }
+        if (job !== x || x.abort !== request) return;
+        x.abort = null;
+        if (!final) {
+          if (result) {x.partial = result;live.textContent = result;}
           return;
         }
-        const live = new Engine();
-        live.processLocally = true;
-        if (live.processLocally !== true) return;
-        live.lang = 'fr-FR';
-        live.continuous = true;
-        live.interimResults = true;
-        base = field.value.trim();
-        let final = '';
-        recognition = live;
-        field.readOnly = true;
-        panel.dataset.state = 'recording';
-        label.textContent = 'Arrêter le micro';
-        status.textContent = 'Parlez maintenant…';
-        live.onresult = e => {
-          if (recognition !== live) return;
-          let interim = '';
-          final = '';
-          for (const result of e.results) {
-            const transcript = result[0].transcript.trim();
-            if (result.isFinal) final += ' ' + transcript;
-            else interim += ' ' + transcript;
-          }
-          status.textContent = (final + interim).trim().slice(0, 3000);
-        };
-        live.onerror = () => {
-          if (recognition !== live) return;
+        const partial = x.partial;
+        cancel();
+        const transcript = result || partial;
+        if (!transcript) { status.textContent = reason+' Vous pouvez écrire votre avis.'; return; }
+        const previous = field.value;
+        const combined = previous + (previous.trim() ? '\n\n' : '') + transcript;
+        field.value = combined.slice(0,3000);
+        status.textContent = combined.length>3000 ? 'Commentaire limité à 3 000 caractères. Relisez le texte.'
+          : result ? 'Relisez et corrigez le texte avant de continuer.'
+          : reason+' Le texte partiel a été ajouté. Complétez-le avant de continuer.';
+      }
+      function stop(x) {
+        if (job !== x || !x.recording) return;
+        x.recording = false; release(x);
+        render('finishing','On termine la transcription…'); transcribe(x,true);
+      }
+      start.onclick = async () => {
+        if (job) { if (job.recording) stop(job); else cancel(); return; }
+        if (!available) return;
+        if (field.value.length >= 3000) { status.textContent='Votre commentaire a atteint la limite de 3 000 caractères.'; return; }
+        const x = job = {chunks:[],n:0,partial:'',last:0};
+        live.textContent = ''; render('asking','Autorisez le micro si votre navigateur le demande.');
+        try {
+          x.ctx = new Audio();
+          const running = x.ctx.resume().then(()=>true,()=>false);
+          x.stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1},video:false});
+          if (job!==x) {release(x);return;}
+          if (!await running) throw new Error('context');
+          await x.ctx.audioWorklet.addModule(audioBase+'/public-pcm.js',{credentials:'omit'});
+          if (job!==x) {release(x);return;}
+          x.rate=x.ctx.sampleRate;
+          x.work=new AudioWorkletNode(x.ctx,'capture');
+          x.work.port.onmessage=({data:chunk})=>{
+            if(job!==x||!x.recording||!(chunk instanceof Float32Array)||x.n>=x.rate*30)return;
+            x.chunks.push(chunk);x.n+=chunk.length;
+          };
+          x.ctx.createMediaStreamSource(x.stream).connect(x.work).connect(x.ctx.destination);
+          x.recording=true;
+          const started=performance.now(); clock.textContent='0 s / 30 s'; render('recording','Parlez maintenant…');
+          x.timer=setInterval(()=>{
+            const elapsed=(performance.now()-started)/1000;
+            clock.textContent=Math.min(30,Math.floor(elapsed))+' s / 30 s';
+            if(elapsed>=30)stop(x);
+            else if(elapsed-x.last>=6&&!x.abort&&!x.limited){x.last=elapsed;transcribe(x,false);}
+          },200);
+        } catch(e) {
+          if(job!==x){release(x);return;}
           cancel();
-          status.textContent = 'Micro indisponible ou refusé. Vous pouvez écrire votre avis.';
-        };
-        live.onend = () => {
-          if (recognition !== live) return;
-          cancel();
-          if (!final.trim()) { status.textContent = 'Aucune parole reconnue. Réessayez ou écrivez votre avis.'; return; }
-          const addition = [base, final.trim()].filter(Boolean).join('\n\n');
-          field.value = addition.slice(0, 3000);
-          status.textContent = addition.length > 3000 ? 'Commentaire limité à 3 000 caractères. Relisez le texte.' : 'Relisez et corrigez le texte avant de continuer.';
-          field.focus();
-        };
-        timer = setTimeout(stop, 30000);
-        try { live.start(); } catch { live.onerror(); }
-      });
-      document.getElementById('writeFallback').onclick = () => { cancel(); field.focus(); };
-      document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); });
-      window.addEventListener('pagehide', cancel);
-      return { cancel, busy:() => !!recognition };
+          status.textContent=e.name==='NotAllowedError'?'Accès au micro refusé. Vous pouvez écrire votre avis.':'Micro ou transcription indisponible. Vous pouvez écrire votre avis.';
+        }
+      };
+      $('writeFallback').onclick=()=>{cancel();field.focus();};
+      document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel();});
+      window.addEventListener('pagehide',cancel);
+      return {cancel,busy:()=>Boolean(job)};
     })();
 
     function updateUI() {
