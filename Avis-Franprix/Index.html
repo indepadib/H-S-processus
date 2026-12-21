@@ -329,7 +329,7 @@
 #voiceStatus:empty{display:none}
 #voiceTimer{display:block;color:#8d301d;font:700 13px/1.4 system-ui;font-variant-numeric:tabular-nums}
 .voice-write{font:inherit;font-size:13px;font-weight:700;text-decoration:underline;text-underline-offset:3px;color:#653529;background:none;border:0;padding:0 12px;min-height:44px;cursor:pointer}
-.voice-control:focus-visible,.voice-write:focus-visible,.voice-topics summary:focus-visible{outline:3px solid #3b1f15;outline-offset:2px;border-radius:8px}
+.voice-control:focus-visible,.voice-write:focus-visible, .chip:focus-within{outline:3px solid #3b1f15;outline-offset:2px;border-radius:8px}
 .voice-topics summary{cursor:pointer;min-height:44px;align-content:center;padding:2px 4px;font-size:14px;font-weight:750;color:#623f32}
 .voice-topics summary span{font-weight:400}
 
@@ -339,6 +339,7 @@
     #voiceStatus:not(:empty){background:#fff9f4;border-radius:12px;padding:8px}
     .voice-topics { margin: 0 0 12px }
     .voice-topics .chips { margin-top:8px }
+    .voice-topics .chip { min-height:44px }
 
   </style>
 </head>
@@ -415,8 +416,9 @@
             <button type="button" class="voice-write" id="writeFallback">Je préfère écrire</button>
             <p id="voiceStatus" role="status"></p>
         </div>
-        <details class="voice-topics">
-          <summary>Préciser le sujet <span>(facultatif)</span></summary>
+        <section class="voice-topics" aria-labelledby="topicsTitle" aria-describedby="topicsHelp">
+          <h3 id="topicsTitle">De quoi souhaitez-vous nous parler ?</h3>
+          <p id="topicsHelp">Choisissez autant de sujets que vous voulez. Dites-nous ce que vous avez aimé et ce que vous n’avez pas aimé.</p>
         <div class="chips">
           <label class="chip"><input type="checkbox" name="topics" value="Accueil"><span>Accueil</span></label>
           <label class="chip"><input type="checkbox" name="topics" value="Caisse"><span>Caisse</span></label>
@@ -427,7 +429,7 @@
           <label class="chip"><input type="checkbox" name="topics" value="Promotions"><span>Promotions</span></label>
           <label class="chip"><input type="checkbox" name="topics" value="Fidélité"><span>Franprix Connect</span></label>
         </div>
-        </details>
+        </section>
         <div class="field">
           <label for="comment">Votre commentaire</label>
           <p id="writeNotice" role="status"></p>
