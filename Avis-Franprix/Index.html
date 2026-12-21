@@ -313,6 +313,33 @@
     }
     .required { color: var(--red); }
     .hidden { display: none !important; }
+/* La carte fait du micro le seul premier geste, sans cacher le choix d’écrire. */
+.voice-studio{text-align:center;padding:15px 14px 12px;border-radius:22px;border:1px solid #efd3c2;background:radial-gradient(ellipse at 50% 19%,#fff9f4 0%,#fce9dd 72%);color:#392218}
+.voice-limit{display:inline-block;color:#793822;background:#fff8f1;border:1px solid #edd2c3;padding:4px 9px;font-size:11px;font-weight:750;border-radius:99px}
+.voice-control{display:flex;flex-direction:column;align-items:center;gap:10px;background:none;color:#752d1c;border:0;font:inherit;font-weight:800;margin:12px auto 3px;padding:3px 12px;cursor:pointer}
+.voice-control:disabled{opacity:.58;cursor:default}
+.voice-symbol{display:grid;place-items:center;width:82px;height:82px;border-radius:50%;background:#aa371f;color:#fff;box-shadow:0 0 0 5px #f7d3bf,0 6px 15px #73230e30}
+.voice-symbol svg{width:39px;height:39px}
+.stop-symbol,.voice-studio[data-state=recording] .mic-symbol{display:none}
+.voice-studio[data-state=recording] .stop-symbol{display:block}
+.voice-studio[data-state=recording] .voice-symbol{background:#572419;box-shadow:0 0 0 5px #edb7a9}
+#voiceButtonText{font-size:17px}
+#voiceHelp,#voiceStatus{margin:6px 0;font-size:13px;line-height:1.4;color:#654136}
+#voiceHelp{max-width:30ch;margin-inline:auto}
+#voiceStatus:empty{display:none}
+#voiceTimer{display:block;color:#8d301d;font:700 13px/1.4 system-ui;font-variant-numeric:tabular-nums}
+.voice-write{font:inherit;font-size:13px;font-weight:700;text-decoration:underline;text-underline-offset:3px;color:#653529;background:none;border:0;padding:0 12px;min-height:44px;cursor:pointer}
+.voice-control:focus-visible,.voice-write:focus-visible,.voice-topics summary:focus-visible{outline:3px solid #3b1f15;outline-offset:2px;border-radius:8px}
+.voice-topics summary{cursor:pointer;min-height:44px;align-content:center;padding:2px 4px;font-size:14px;font-weight:750;color:#623f32}
+.voice-topics summary span{font-weight:400}
+
+    #voiceStudio[hidden], #writeNotice:empty { display:none }
+    #voiceStudio { margin: 0 0 16px }
+    #voiceStatus { overflow-wrap:anywhere; white-space:pre-wrap }
+    #voiceStatus:not(:empty){background:#fff9f4;border-radius:12px;padding:8px}
+    .voice-topics { margin: 0 0 12px }
+    .voice-topics .chips { margin-top:8px }
+
   </style>
 </head>
 <body>
@@ -350,6 +377,7 @@
               <option value="">Sélectionnez</option>
               <option>Franprix Val-Fleuri</option>
               <option>Franprix Trèfles</option>
+              <option>Franprix Zeraoui</option>
               <option>Franprix — Autre</option>
             </select>
           </div>
@@ -373,9 +401,22 @@
       </section>
 
       <section class="step" data-step="1">
-        <h2 class="step-title">Ce qui compte pour vous</h2>
-        <p class="step-subtitle">Sélectionnez les points que vous souhaitez commenter.</p>
-
+        <h2 class="step-title">Votre avis</h2>
+        <div class="voice-studio" id="voiceStudio" data-state="idle" hidden>
+            <span class="voice-limit">30 secondes max.</span>
+            <button type="button" id="voiceStart" class="voice-control" aria-describedby="voiceHelp">
+              <span class="voice-symbol" aria-hidden="true">
+                <svg class="mic-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0014 0v-1M12 19v3m-4 0h8"/></svg>
+                <svg class="stop-symbol" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+              </span>
+              <span id="voiceButtonText">Appuyez pour parler</span>
+            </button>
+            <p id="voiceHelp">Le texte s’affiche pendant que vous parlez. Vous pouvez le corriger avant l’envoi. L’audio reste sur cet appareil.</p>
+            <button type="button" class="voice-write" id="writeFallback">Je préfère écrire</button>
+            <p id="voiceStatus" role="status"></p>
+        </div>
+        <details class="voice-topics">
+          <summary>Préciser le sujet <span>(facultatif)</span></summary>
         <div class="chips">
           <label class="chip"><input type="checkbox" name="topics" value="Accueil"><span>Accueil</span></label>
           <label class="chip"><input type="checkbox" name="topics" value="Caisse"><span>Caisse</span></label>
@@ -386,10 +427,11 @@
           <label class="chip"><input type="checkbox" name="topics" value="Promotions"><span>Promotions</span></label>
           <label class="chip"><input type="checkbox" name="topics" value="Fidélité"><span>Franprix Connect</span></label>
         </div>
-
+        </details>
         <div class="field">
           <label for="comment">Votre commentaire</label>
-          <textarea id="comment" name="comment" placeholder="Dites-nous ce qui vous a plu ou ce que nous pouvons améliorer..."></textarea>
+          <p id="writeNotice" role="status"></p>
+          <textarea id="comment" name="comment" maxlength="3000" placeholder="Dites-nous ce qui vous a plu ou ce que nous pouvons améliorer..."></textarea>
         </div>
       </section>
 
@@ -448,7 +490,7 @@
       </div>
 
       <div class="notice" id="successMessage">
-        Merci ! Votre avis a bien été préparé. Connectez ce formulaire à Google Sheets, Supabase ou votre CRM pour enregistrer les réponses automatiquement.
+        .
       </div>
 
       <p class="privacy">
@@ -469,6 +511,99 @@
     let current = 0;
 
     document.getElementById('visitDate').valueAsDate = new Date();
+
+    const voice = (() => {
+      const Engine = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const panel = document.getElementById('voiceStudio');
+      const start = document.getElementById('voiceStart');
+      const label = document.getElementById('voiceButtonText');
+      const status = document.getElementById('voiceStatus');
+      const field = document.getElementById('comment');
+      let recognition, timer, base = '';
+      const options = {langs:['fr-FR'], processLocally:true};
+      const pilot = new URLSearchParams(location.search).get('pilote') === 'voix';
+      if (pilot && window.isSecureContext && Engine?.available && 'processLocally' in Engine.prototype) {
+        panel.hidden = false;
+      }
+      const cancel = () => {
+        const live = recognition;
+        if (!live) return;
+        recognition = null;
+        clearTimeout(timer);
+        panel.dataset.state = 'idle';
+        label.textContent = 'Appuyez pour parler';
+        status.textContent = '';
+        field.readOnly = false;
+        try { live.abort(); } catch {}
+      };
+      const stop = () => {
+        if (!recognition || panel.dataset.state === 'finishing') return;
+        panel.dataset.state = 'finishing';
+        label.textContent = 'Finalisation…';
+        clearTimeout(timer);
+        timer = setTimeout(cancel, 4500);
+        try { recognition.stop(); } catch { cancel(); }
+      };
+      start.addEventListener('click', async () => {
+        if (panel.hidden) return;
+        if (recognition) { stop(); return; }
+        start.disabled = true;
+        let ready;
+        try { ready = await Engine.available(options) === 'available'; } catch {}
+        finally { start.disabled = false; }
+        if (current !== 1 || document.hidden) return;
+        if (!ready) {
+          panel.hidden = true;
+          field.focus();
+          document.getElementById('writeNotice').textContent = 'La dictée locale en français n’est pas disponible sur cet appareil. Vous pouvez écrire votre avis.';
+          return;
+        }
+        const live = new Engine();
+        live.processLocally = true;
+        if (live.processLocally !== true) return;
+        live.lang = 'fr-FR';
+        live.continuous = true;
+        live.interimResults = true;
+        base = field.value.trim();
+        let final = '';
+        recognition = live;
+        field.readOnly = true;
+        panel.dataset.state = 'recording';
+        label.textContent = 'Arrêter le micro';
+        status.textContent = 'Parlez maintenant…';
+        live.onresult = e => {
+          if (recognition !== live) return;
+          let interim = '';
+          final = '';
+          for (const result of e.results) {
+            const transcript = result[0].transcript.trim();
+            if (result.isFinal) final += ' ' + transcript;
+            else interim += ' ' + transcript;
+          }
+          status.textContent = (final + interim).trim().slice(0, 3000);
+        };
+        live.onerror = () => {
+          if (recognition !== live) return;
+          cancel();
+          status.textContent = 'Micro indisponible ou refusé. Vous pouvez écrire votre avis.';
+        };
+        live.onend = () => {
+          if (recognition !== live) return;
+          cancel();
+          if (!final.trim()) { status.textContent = 'Aucune parole reconnue. Réessayez ou écrivez votre avis.'; return; }
+          const addition = [base, final.trim()].filter(Boolean).join('\n\n');
+          field.value = addition.slice(0, 3000);
+          status.textContent = addition.length > 3000 ? 'Commentaire limité à 3 000 caractères. Relisez le texte.' : 'Relisez et corrigez le texte avant de continuer.';
+          field.focus();
+        };
+        timer = setTimeout(stop, 30000);
+        try { live.start(); } catch { live.onerror(); }
+      });
+      document.getElementById('writeFallback').onclick = () => { cancel(); field.focus(); };
+      document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); });
+      window.addEventListener('pagehide', cancel);
+      return { cancel, busy:() => !!recognition };
+    })();
 
     function updateUI() {
       steps.forEach((step, index) => step.classList.toggle('active', index === current));
@@ -537,18 +672,22 @@
     }
 
     nextBtn.addEventListener('click', () => {
+      if (voice.busy()) {document.getElementById('voiceStart').focus();return;}
       if (!validateStep()) return;
       current = Math.min(current + 1, steps.length - 1);
       updateUI();
     });
 
     prevBtn.addEventListener('click', () => {
+      voice.cancel();
       current = Math.max(current - 1, 0);
       updateUI();
     });
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (current !== steps.length - 1 || submitBtn.disabled || !validateStep()) return;
+      submitBtn.disabled = true;
 
       const formData = new FormData(form);
 
