@@ -333,6 +333,10 @@
 .voice-topics summary{cursor:pointer;min-height:44px;align-content:center;padding:2px 4px;font-size:14px;font-weight:750;color:#623f32}
 .voice-topics summary span{font-weight:400}
 
+    #keyboardDictation { display:none }
+    @media (any-pointer:coarse) {
+      #voiceStudio[hidden] + #keyboardDictation { display:block; margin-bottom:16px }
+    }
     #voiceStudio[hidden], #writeNotice:empty { display:none }
     #voiceStudio { margin: 0 0 16px }
     #voiceStatus { overflow-wrap:anywhere; white-space:pre-wrap }
@@ -414,6 +418,15 @@
             <p id="voiceHelp">Le texte s’affiche pendant que vous parlez. Vous pouvez le corriger avant l’envoi. L’audio reste sur cet appareil.</p>
             <button type="button" class="voice-write" id="writeFallback">Je préfère écrire</button>
             <p id="voiceStatus" role="status"></p>
+        </div>
+        <div class="voice-studio" id="keyboardDictation">
+          <button type="button" id="keyboardDictate" class="voice-control" aria-describedby="keyboardDictationHelp">
+            <span class="voice-symbol" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11v1a7 7 0 0014 0v-1M12 19v3m-4 0h8"/></svg>
+            </span>
+            <span>Dicter avec mon clavier</span>
+          </button>
+          <p id="keyboardDictationHelp">Le bouton ouvre le clavier. Touchez ensuite le micro du clavier pour parler.</p>
         </div>
         <details class="voice-topics">
           <summary>Préciser le sujet <span>(facultatif)</span></summary>
@@ -519,6 +532,7 @@
       const label = document.getElementById('voiceButtonText');
       const status = document.getElementById('voiceStatus');
       const field = document.getElementById('comment');
+      document.getElementById('keyboardDictate').onclick = () => field.focus();
       let recognition, timer, base = '';
       const options = {langs:['fr-FR'], processLocally:true};
       const pilot = new URLSearchParams(location.search).get('pilote') === 'voix';
