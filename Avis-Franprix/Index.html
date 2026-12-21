@@ -562,6 +562,7 @@
         try {
           if (x.limited) throw new Error('limit');
           if (x.n < x.rate*.25) throw new Error('short');
+          if (x.voiced < x.rate*.02) throw new Error('empty');
           const r = await fetch(audioBase+'/public-transcrire', {
             method:'POST', headers:{'Content-Type':'audio/wav'}, credentials:'omit', cache:'no-store',
             body:wav(x.chunks,x.n,x.rate), signal:request.signal
@@ -601,7 +602,7 @@
         if (job) { if (job.recording) stop(job); else cancel(); return; }
         if (!available) return;
         if (field.value.length >= 3000) { status.textContent='Votre commentaire a atteint la limite de 3 000 caractères.'; return; }
-        const x = job = {chunks:[],n:0,partial:'',last:0};
+        const x = job = {chunks:[],n:0,partial:'',last:0,voiced:0};
         live.textContent = ''; render('asking','Autorisez le micro si votre navigateur le demande.');
         try {
           x.ctx = new Audio();
@@ -616,6 +617,7 @@
           x.work.port.onmessage=({data:chunk})=>{
             if(job!==x||!x.recording||!(chunk instanceof Float32Array)||x.n>=x.rate*30)return;
             x.chunks.push(chunk);x.n+=chunk.length;
+            for (const sample of chunk) if (Math.abs(sample) >= .002) x.voiced++;
           };
           x.ctx.createMediaStreamSource(x.stream).connect(x.work).connect(x.ctx.destination);
           x.recording=true;
